@@ -5,47 +5,55 @@ namespace MER.Features.Enums;
 /// </summary>
 public enum BlockType
 {
-	/// <summary>
-	/// Represents an empty transform.
-	/// </summary>
-	Empty = 0,
+    /// <summary>
+    /// Represents an empty transform.
+    /// </summary>
+    Empty = 0,
 
-	/// <summary>
-	/// Represents a primitive.
-	/// </summary>
-	Primitive = 1,
+    /// <summary>
+    /// Represents a primitive.
+    /// </summary>
+    Primitive = 1,
 
-	/// <summary>
-	/// Represents a light.
-	/// </summary>
-	Light = 2,
+    /// <summary>
+    /// Represents a light.
+    /// </summary>
+    Light = 2,
 
-	/// <summary>
-	/// Represents a pickup.
-	/// </summary>
-	Pickup = 3,
+    /// <summary>
+    /// Represents a pickup.
+    /// </summary>
+    Pickup = 3,
 
-	/// <summary>
-	/// Represents a workstation.
-	/// </summary>
-	Workstation = 4,
+    /// <summary>
+    /// Represents a workstation.
+    /// </summary>
+    Workstation = 4,
 
-	/// <summary>
-	/// Represents a sub-schematic.
-	/// </summary>
-	Schematic = 5,
+    /// <summary>
+    /// Represents a sub-schematic.
+    /// </summary>
+    Schematic = 5,
 
-	/// <summary>
-	/// Represents a teleporter.
-	/// </summary>
-	Teleport = 6,
+    /// <summary>
+    /// Represents a teleporter.
+    /// </summary>
+    Teleport = 6,
 
-	/// <summary>
-	/// Represents a locker.
-	/// </summary>
-	Locker = 7,
+    /// <summary>
+    /// Represents a locker.
+    /// </summary>
+    Locker = 7,
 
-	Text = 8,
-	Interactable = 9,
-	Waypoint = 10,
+    Text = 8,
+    Interactable = 9,
+    Waypoint = 10,
+    Door = 30, // when merging replace with normal serial number
+    Camera = 31,
+    ShootingTarget = 32,
+    PlayerSpawnPoint = 33,
+    Capybara = 34,
+    Clutter = 35,
+    Custom = 36,
 }
+

@@ -109,7 +109,7 @@ public class SerializableLocker : SerializableObject
 				LockerType.PedestalScp268 => PrefabManager.PedestalScp268,
 				LockerType.PedestalScp1853 => PrefabManager.PedstalScp1853,
 				LockerType.PedestalScp2176 => PrefabManager.PedestalScp2176,
-				LockerType.PedestalScpScp1576 => PrefabManager.PedestalScp1576,
+				LockerType.PedestalScp1576 => PrefabManager.PedestalScp1576,
 				LockerType.PedestalAntiScp207 => PrefabManager.PedestalAntiScp207,
 				LockerType.PedestalScp1344 => PrefabManager.PedestalScp1344,
 				LockerType.ExperimentalWeapon => PrefabManager.LockerExperimentalWeapon,

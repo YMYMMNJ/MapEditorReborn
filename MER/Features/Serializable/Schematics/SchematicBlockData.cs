@@ -3,8 +3,10 @@ using InventorySystem.Items;
 using InventorySystem.Items.Firearms.Attachments;
 using LabApi.Features.Wrappers;
 using MER.Events.Handlers.Internal;
+using MER.Features.BlockGenerators;
 using MER.Features.Enums;
 using MER.Features.Extensions;
+using MER.Features.Interfaces;
 using MER.Features.Objects;
 using UnityEngine;
 using LightSourceToy = AdminToys.LightSourceToy;
@@ -33,159 +35,121 @@ public class SchematicBlockData
 	public virtual BlockType BlockType { get; set; }
 
 	public virtual Dictionary<string, object> Properties { get; set; }
+    public Quaternion QuaternionRotation => Quaternion.Euler(Rotation);
 
-	public GameObject Create(SchematicObject schematicObject, Transform parentTransform)
-	{
-		GameObject gameObject = BlockType switch
-		{
-			BlockType.Empty => CreateEmpty(),
-			BlockType.Primitive => CreatePrimitive(),
-			BlockType.Light => CreateLight(),
-			BlockType.Pickup => CreatePickup(schematicObject),
-			BlockType.Workstation => CreateWorkstation(),
-			BlockType.Text => CreateText(),
-			BlockType.Interactable => CreateInteractable(),
-			BlockType.Waypoint => CreateWaypoint(),
-			_ => CreateEmpty(true)
-		};
+    public static Dictionary<BlockType, ISchematicBlockGenerator> Generators = new()
+    {
+        [BlockType.Empty] = new EmptyGenerator(),
+        [BlockType.Primitive] = new PrimitiveGenerator(),
+        [BlockType.Light] = new LightGenerator(),
+        [BlockType.Pickup] = new PickupGenerator(),
+        [BlockType.Workstation] = new WorkstationGenerator(),
+        [BlockType.Text] = new TextGenerator(),
+        [BlockType.Interactable] = new InteractableGenerator(),
+        [BlockType.Waypoint] = new WaypointGenerator(),
+        [BlockType.Custom] = new CustomGenerator(),
 
-		gameObject.name = Name;
+        [BlockType.Door] = new DoorGenerator(),
+        [BlockType.Camera] = new CameraGenerator(),
+        [BlockType.Locker] = new LockerGenerator(),
+        [BlockType.Clutter] = new ClutterGenerator(),
+    };
+    private static FallBackGenerator FallBack = new();
 
-		Transform transform = gameObject.transform;
-		transform.SetParent(parentTransform);
-		transform.SetLocalPositionAndRotation(Position, Quaternion.Euler(Rotation));
-		
-		if (BlockType == BlockType.Waypoint)
-			gameObject.GetComponent<WaypointToy>().NetworkBoundsSize = Scale;
-		else
-			transform.localScale = BlockType switch
-			{
-				BlockType.Empty when Scale == Vector3.zero => Vector3.one,
-				_ => Scale
-			};
+    public GameObject Create(SchematicObject schematicObject, Transform parentTransform)
+    {
+        int i = 0;
 
-		if (gameObject.TryGetComponent(out AdminToyBase adminToyBase))
-		{
-			if (Properties != null && Properties.TryGetValue("Static", out object isStatic) && Convert.ToBoolean(isStatic))
-			{
-				adminToyBase.NetworkIsStatic = true;
-			}
-			else
-			{
-				adminToyBase.NetworkMovementSmoothing = 60;
-			}
-		}
+        try
+        {
+            i++;
 
-		return gameObject;
-	}
+            if (Properties == null)
+            {
+                Properties = new();
 
-	private GameObject CreateEmpty(bool fallback = false)
-	{
-		if (fallback)
-			Logger.Warn($"{BlockType} is not yet implemented. Object will be an empty GameObject instead.");
+                return null;
+            }
 
-		PrimitiveObjectToy primitive = GameObject.Instantiate(PrefabManager.PrimitiveObject);
-		primitive.NetworkPrimitiveFlags = PrimitiveFlags.None;
+            if (Properties.TryGetValue("SpawnChance", out object val) && UnityEngine.Random.Range(0, 100) >= Convert.ToSingle(val))
+            {
+                return null;
+            }
+            i++;
 
-		return primitive.gameObject;
-	}
+            if (!Generators.TryGetValue(BlockType, out var generator))
+            {
+                Properties[FallBackGenerator.Id] = BlockType.ToString();
+                generator = FallBack;
+            }
+            i++;
 
-	private GameObject CreatePrimitive()
-	{
-		PrimitiveObjectToy primitive = GameObject.Instantiate(PrefabManager.PrimitiveObject);
+            var gameObject = generator.Create(schematicObject, parentTransform, this, Properties);
+            if (gameObject == null)
+                return null;
+            i++;
 
-		primitive.NetworkPrimitiveType = (PrimitiveToyType)Convert.ToInt32(Properties["PrimitiveType"]);
-		primitive.NetworkMaterialColor = Properties["Color"].ToString().GetColorFromString();
+            gameObject.name = Name;
+            i++;
 
-		PrimitiveFlags primitiveFlags;
-		if (Properties.TryGetValue("PrimitiveFlags", out object flags))
-		{
-			primitiveFlags = (PrimitiveFlags)Convert.ToByte(flags);
-		}
-		else
-		{
-			// Backward compatibility
-			primitiveFlags = PrimitiveFlags.Visible;
-			if (Scale.x >= 0f)
-				primitiveFlags |= PrimitiveFlags.Collidable;
-		}
+            var pos = Position;
+            var rot = QuaternionRotation;
+            i++;
 
-		primitive.NetworkPrimitiveFlags = primitiveFlags;
+            Transform transform = gameObject.transform;
 
-		return primitive.gameObject;
-	}
+            i++;
+            if (generator is ICustomBlockCreator process)
+            {
+                gameObject = process.OnCreate(this, schematicObject, parentTransform, gameObject);
+            }
+            else
+            {
+                SetTransform(transform, parentTransform);
+                SetPositionAndRotation(transform, pos, rot);
+                SetScale(transform, Scale);
+            }
+            i++;
 
-	private GameObject CreateLight()
-	{
-		LightSourceToy light = GameObject.Instantiate(PrefabManager.LightSource);
+            if (gameObject.TryGetComponent(out AdminToyBase adminToyBase))
+            {
+                if (Properties != null && Properties.TryGetValue("Static", out object isStatic) && Convert.ToBoolean(isStatic))
+                {
+                    adminToyBase.NetworkIsStatic = true;
+                }
+                else
+                {
+                    adminToyBase.NetworkMovementSmoothing = 60;
+                }
+            }
+            i++;
+            return gameObject;
 
-		light.NetworkLightType = Properties.TryGetValue("LightType", out object lightType) ? (LightType)Convert.ToInt32(lightType) : LightType.Point;
-		light.NetworkLightColor = Properties["Color"].ToString().GetColorFromString();
-		light.NetworkLightIntensity = Convert.ToSingle(Properties["Intensity"]);
-		light.NetworkLightRange = Convert.ToSingle(Properties["Range"]);
+        }
+        catch (Exception e)
+        {
+            Logger.Error(e);
+            Logger.Error(i);
+        }
 
-		if (Properties.TryGetValue("Shadows", out object shadows))
-		{
-			// Backward compatibility
-			light.NetworkShadowType = Convert.ToBoolean(shadows) ? LightShadows.Soft : LightShadows.None;
-		}
-		else
-		{
-			light.NetworkShadowType = (LightShadows)Convert.ToInt32(Properties["ShadowType"]);
-			light.NetworkLightShape = (LightShape)Convert.ToInt32(Properties["Shape"]);
-			light.NetworkSpotAngle = Convert.ToSingle(Properties["SpotAngle"]);
-			light.NetworkInnerSpotAngle = Convert.ToSingle(Properties["InnerSpotAngle"]);
-			light.NetworkShadowStrength = Convert.ToSingle(Properties["ShadowStrength"]);
-		}
+        return null;
+    }
 
-		return light.gameObject;
-	}
+    public void SetTransform(Transform transform, Transform parent)
+    {
+        transform.SetParent(parent);
+    }
+    public void SetPositionAndRotation(Transform transform, Vector3 pos, Quaternion rot)
+    {
+        transform.SetLocalPositionAndRotation(pos, rot);
+    }
+    public void SetScale(Transform transform, Vector3 scale)
+    {
 
-	private GameObject CreatePickup(SchematicObject schematicObject)
-	{
-		if (Properties.TryGetValue("Chance", out object property) && UnityEngine.Random.Range(0, 101) > Convert.ToSingle(property))
-			return new("Empty Pickup");
-
-		Pickup pickup = Pickup.Create((ItemType)Convert.ToInt32(Properties["ItemType"]), Vector3.zero, Quaternion.identity, Vector3.one, false)!;
-		if (Properties.ContainsKey("Locked"))
-			PickupEventsHandler.ButtonPickups.Add(pickup.Serial, schematicObject);
-
-		return pickup.GameObject;
-	}
-
-	private GameObject CreateWorkstation()
-	{
-		WorkstationController workstation = GameObject.Instantiate(PrefabManager.Workstation);
-		workstation.NetworkStatus = (byte)(Properties.TryGetValue("IsInteractable", out object isInteractable) && Convert.ToBoolean(isInteractable) ? 0 : 4);
-
-		return workstation.gameObject;
-	}
-
-	private GameObject CreateText()
-	{
-		TextToy text = GameObject.Instantiate(PrefabManager.Text);
-
-		text.TextFormat = Convert.ToString(Properties["Text"]);
-		text.DisplaySize = Properties["DisplaySize"].ToVector2() * 20f;
-
-		return text.gameObject;
-	}
-
-	private GameObject CreateInteractable()
-	{
-		InvisibleInteractableToy interactable = GameObject.Instantiate(PrefabManager.Interactable);
-		interactable.NetworkShape = (InvisibleInteractableToy.ColliderShape)Convert.ToInt32(Properties["Shape"]);
-		interactable.NetworkInteractionDuration = Convert.ToSingle(Properties["InteractionDuration"]);
-		interactable.NetworkIsLocked = Properties.TryGetValue("IsLocked", out object isLocked) && Convert.ToBoolean(isLocked);
-
-		return interactable.gameObject;
-	}
-
-	private GameObject CreateWaypoint()
-	{
-		WaypointToy waypoint = GameObject.Instantiate(PrefabManager.Waypoint);
-		waypoint.NetworkPriority = byte.MaxValue;
-
-		return waypoint.gameObject;
-	}
+        transform.localScale = BlockType switch
+        {
+            BlockType.Empty when Scale == Vector3.zero => Vector3.one,
+            _ => Scale
+        };
+    }
 }

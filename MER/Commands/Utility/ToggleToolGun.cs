@@ -3,7 +3,7 @@ using LabApi.Features.Permissions;
 using LabApi.Features.Wrappers;
 using MER.Features.ToolGun;
 
-namespace MER.Commands;
+namespace MER.Commands.Utility;
 
 public class ToggleToolGun : ICommand
 {
@@ -20,7 +20,6 @@ public class ToggleToolGun : ICommand
 			response = $"You don't have permission to execute this command. Required permission: mpr.{Command}";
 			return false;
 		}
-
 		Player? player = Player.Get(sender);
 		if (player is null)
 		{
